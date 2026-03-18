@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NetPulse — Monitor de Rede</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap');
+  :root {
+    --bg:#060a0f;--bg2:#0b1118;--panel:#0e1620;--border:#1a2535;
+    --accent:#00e5ff;--accent2:#ff3d71;--accent3:#39ff14;--accent4:#ffa500;
+    --warn:#ffcc00;--text:#c8d8e8;--text-dim:#4a6070;
+    --node-router:#00e5ff;--node-switch:#39ff14;--node-server:#a78bfa;
+    --node-device:#ffa500;--node-offline:#ff3d71;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;height:100vh;overflow:hidden;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0;z-index:10}
+  .logo{display:flex;align-items:center;gap:10px}
+  .logo-icon{width:32px;height:32px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 15px rgba(0,229,255,.5);animation:pulse-logo 2s ease-in-out infinite}
+  @keyframes pulse-logo{0%,100%{box-shadow:0 0 10px rgba(0,229,255,.5)}50%{box-shadow:0 0 25px rgba(0,229,255,.9)}}
+  .logo-icon svg{width:18px;fill:#060a0f}
+  .logo h1{font-size:18px;font-weight:800;letter-spacing:2px;color:#fff}
+  .logo span{color:var(--accent)}
+  .header-stats{display:flex;gap:20px}
+  .hstat{display:flex;flex-direction:column;align-items:center;font-family:'Space Mono',monospace;font-size:11px}
+  .hstat .val{font-size:16px;font-weight:700;color:var(--accent)}
+  .hstat .lbl{color:var(--text-dim);font-size:9px;letter-spacing:1px;text-transform:uppercase}
+  .header-right{display:flex;align-items:center;gap:12px}
+  .time{font-family:'Space Mono',monospace;font-size:13px;color:var(--text-dim)}
+  .live-badge{display:flex;align-items:center;gap:6px;background:rgba(57,255,20,.1);border:1px solid var(--accent3);border-radius:20px;padding:4px 10px;font-size:11px;font-weight:700;color:var(--accent3);letter-spacing:1px}
+  .live-dot{width:7px;height:7px;border-radius:50%;background:var(--accent3);animation:blink 1s ease-in-out infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+  .conn-badge{display:flex;align-items:center;gap:6px;background:rgba(255,61,113,.1);border:1px solid var(--accent2);border-radius:20px;padding:4px 10px;font-size:11px;font-weight:700;color:var(--accent2);letter-spacing:1px}
+  .main{display:grid;grid-template-columns:220px 1fr 240px;flex:1;overflow:hidden}
+  .left-panel{background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto}
+  .panel-title{padding:12px 16px 8px;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--text-dim);font-weight:600;border-bottom:1px solid var(--border)}
+  .device-list{flex:1}
+  .device-item{display:flex;align-items:center;gap:10px;padding:10px 16px;cursor:pointer;border-bottom:1px solid rgba(26,37,53,.5);transition:background .2s;position:relative}
+  .device-item:hover{background:rgba(0,229,255,.04)}
+  .device-item.selected{background:rgba(0,229,255,.08)}
+  .device-item.selected::before{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--accent)}
+  .device-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+  .device-info{flex:1;min-width:0}
+  .device-name{font-size:12px;font-weight:600;color:#e0eaf4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .device-ip{font-family:'Space Mono',monospace;font-size:10px;color:var(--text-dim)}
+  .device-ping{font-family:'Space Mono',monospace;font-size:10px;font-weight:700}
+  .ping-ok{color:var(--accent3)}.ping-warn{color:var(--warn)}.ping-down{color:var(--accent2)}
+  .mini-chart{height:4px;background:var(--border);border-radius:2px;margin-top:4px;overflow:hidden}
+  .mini-bar{height:100%;border-radius:2px;transition:width 1s ease}
+  .canvas-wrap{position:relative;overflow:hidden;background:var(--bg)}
+  .canvas-wrap::before{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(0,229,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none}
+  #topology{width:100%;height:100%;position:relative}
+  #svg-links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .node{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;cursor:pointer;user-select:none;z-index:2}
+  .node-body{width:54px;height:54px;border-radius:14px;display:flex;align-items:center;justify-content:center;border:2px solid;transition:transform .2s,box-shadow .2s;position:relative}
+  .node:hover .node-body{transform:scale(1.1)}
+  .node-icon{font-size:22px}
+  .node-type-router .node-body{background:rgba(0,229,255,.08);border-color:var(--node-router);box-shadow:0 0 18px rgba(0,229,255,.3)}
+  .node-type-switch .node-body{background:rgba(57,255,20,.08);border-color:var(--node-switch);box-shadow:0 0 18px rgba(57,255,20,.25)}
+  .node-type-server .node-body{background:rgba(167,139,250,.08);border-color:var(--node-server);box-shadow:0 0 18px rgba(167,139,250,.3)}
+  .node-type-device .node-body{background:rgba(255,165,0,.08);border-color:var(--node-device);box-shadow:0 0 14px rgba(255,165,0,.2)}
+  .node-type-offline .node-body{background:rgba(255,61,113,.08);border-color:var(--node-offline);box-shadow:0 0 14px rgba(255,61,113,.2);opacity:.7}
+  .node-pulse{position:absolute;inset:-8px;border-radius:20px;border:1px solid currentColor;opacity:0;animation:node-ping 2.5s ease-out infinite}
+  @keyframes node-ping{0%{transform:scale(.8);opacity:.6}100%{transform:scale(1.4);opacity:0}}
+  .node-label{margin-top:6px;font-size:11px;font-weight:600;color:#c8d8e8;white-space:nowrap;text-shadow:0 0 10px rgba(0,0,0,.8)}
+  .node-sublabel{font-family:'Space Mono',monospace;font-size:9px;color:var(--text-dim);white-space:nowrap}
+  .node-status-dot{position:absolute;bottom:-3px;right:-3px;width:12px;height:12px;border-radius:50%;border:2px solid var(--bg)}
+  .right-panel{background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden}
+  .metric-card{padding:14px 16px;border-bottom:1px solid var(--border)}
+  .metric-card .mc-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .mc-title{font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--text-dim);font-weight:600}
+  .mc-value{font-family:'Space Mono',monospace;font-size:22px;font-weight:700;line-height:1}
+  .mc-unit{font-size:12px;color:var(--text-dim);font-weight:400}
+  .mc-sub{font-size:11px;color:var(--text-dim);margin-top:2px}
+  .spark-bars{display:flex;align-items:flex-end;gap:2px;height:36px;margin-top:8px}
+  .spark-bar{flex:1;border-radius:2px 2px 0 0;transition:height .5s ease;min-height:3px}
+  .donut-wrap{display:flex;align-items:center;gap:12px;margin-top:8px}
+  .donut-legend{flex:1}
+  .legend-item{display:flex;align-items:center;gap:6px;font-size:11px;margin-bottom:4px}
+  .legend-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+  .legend-label{color:var(--text-dim);flex:1}
+  .legend-val{font-family:'Space Mono',monospace;font-size:11px}
+  .alerts-list{padding:0 0 8px}
+  .alert-item{display:flex;align-items:flex-start;gap:8px;padding:8px 16px;border-bottom:1px solid rgba(26,37,53,.5);font-size:11px}
+  .alert-icon{font-size:14px;flex-shrink:0;margin-top:1px}
+  .alert-msg{color:var(--text);line-height:1.4}
+  .alert-time{font-family:'Space Mono',monospace;font-size:9px;color:var(--text-dim);margin-top:2px}
+  #tooltip{position:fixed;background:rgba(10,20,35,.95);border:1px solid var(--accent);border-radius:10px;padding:12px 16px;pointer-events:none;z-index:100;display:none;min-width:180px;box-shadow:0 0 30px rgba(0,229,255,.2)}
+  #tooltip .tt-name{font-size:14px;font-weight:700;color:#fff;margin-bottom:8px}
+  #tooltip .tt-row{display:flex;justify-content:space-between;gap:16px;font-size:11px;margin-bottom:4px}
+  #tooltip .tt-key{color:var(--text-dim)}
+  #tooltip .tt-val{font-family:'Space Mono',monospace;font-weight:700}
+  .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text-dim);gap:12px;font-size:13px}
+  .empty-state .big{font-size:40px}
+  ::-webkit-scrollbar{width:4px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z"/></svg>
+    </div>
+    <h1>NET<span>PULSE</span></h1>
+  </div>
+  <div class="header-stats">
+    <div class="hstat"><span class="val" id="h-devices">—</span><span class="lbl">Dispositivos</span></div>
+    <div class="hstat"><span class="val" id="h-online" style="color:var(--accent3)">—</span><span class="lbl">Online</span></div>
+    <div class="hstat"><span class="val" id="h-offline" style="color:var(--accent2)">—</span><span class="lbl">Offline</span></div>
+    <div class="hstat"><span class="val" id="h-traffic">—</span><span class="lbl">Gbps Total</span></div>
+    <div class="hstat"><span class="val" id="h-latency">—</span><span class="lbl">Latência</span></div>
+  </div>
+  <div class="header-right">
+    <span class="time" id="clock">00:00:00</span>
+    <div id="conn-status" class="conn-badge" style="display:none">⚠ RECONECTANDO</div>
+    <div id="live-badge" class="live-badge" style="display:none"><div class="live-dot"></div>AO VIVO</div>
+  </div>
+</header>
+
+<div class="main">
+  <div class="left-panel">
+    <div class="panel-title">Dispositivos</div>
+    <div class="device-list" id="device-list">
+      <div class="empty-state"><span class="big">⏳</span>Aguardando dados...</div>
+    </div>
+    <div class="panel-title" style="margin-top:auto">Legenda</div>
+    <div style="padding:12px 16px;display:flex;flex-direction:column;gap:6px">
+      <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-dim)"><span style="width:10px;height:10px;border-radius:50%;background:var(--node-router);display:block"></span>Router/Gateway</div>
+      <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-dim)"><span style="width:10px;height:10px;border-radius:50%;background:var(--node-switch);display:block"></span>Switch</div>
+      <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-dim)"><span style="width:10px;height:10px;border-radius:50%;background:var(--node-server);display:block"></span>Servidor</div>
+      <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-dim)"><span style="width:10px;height:10px;border-radius:50%;background:var(--node-device);display:block"></span>Dispositivo</div>
+      <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-dim)"><span style="width:10px;height:10px;border-radius:50%;background:var(--node-offline);display:block"></span>Offline</div>
+    </div>
+  </div>
+
+  <div class="canvas-wrap">
+    <div id="topology"><svg id="svg-links"></svg></div>
+    <div id="tooltip"></div>
+  </div>
+
+  <div class="right-panel">
+    <div class="metric-card">
+      <div class="mc-header"><span class="mc-title">Tráfego Total</span><span style="font-size:11px;color:var(--accent)">↕</span></div>
+      <div class="mc-value" id="m-traffic" style="color:var(--accent)">— <span class="mc-unit">Gbps</span></div>
+      <div class="spark-bars" id="spark-traffic"></div>
+    </div>
+    <div class="metric-card">
+      <div class="mc-header"><span class="mc-title">CPU Média</span></div>
+      <div class="mc-value" id="m-cpu" style="color:var(--warn)">—<span class="mc-unit">%</span></div>
+      <div style="height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-top:8px">
+        <div id="cpu-bar" style="height:100%;border-radius:3px;transition:width .8s ease;width:0%"></div>
+      </div>
+    </div>
+    <div class="metric-card">
+      <div class="mc-header"><span class="mc-title">Latência Média</span></div>
+      <div class="mc-value" id="m-latency" style="color:var(--node-server)">— <span class="mc-unit">ms</span></div>
+    </div>
+    <div class="metric-card">
+      <div class="mc-header"><span class="mc-title">Última Atualização</span></div>
+      <div id="m-updated" style="font-family:'Space Mono',monospace;font-size:11px;color:var(--text-dim)">—</div>
+    </div>
+    <div class="panel-title" style="padding-top:14px">Alertas Zabbix</div>
+    <div class="alerts-list" id="alerts-list">
+      <div class="empty-state" style="height:80px"><span>Sem alertas</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Layout automático para hosts sem posição manual ─────────────
+function autoLayout(nodes) {
+  // Distribui em círculos por tipo
+  const groups = { router:[], switch:[], server:[], device:[] };
+  nodes.forEach(n => (groups[n.type]||groups.device).push(n));
+  const result = {};
+  const cx=50, cy=45;
+  // Roteadores: centro
+  groups.router.forEach((n,i,a)=>{
+    const angle = (i/a.length)*2*Math.PI - Math.PI/2;
+    result[n.id] = { x: cx+10*Math.cos(angle), y: cy+8*Math.sin(angle) };
+  });
+  // Switches: raio médio
+  groups.switch.forEach((n,i,a)=>{
+    const angle = (i/a.length)*2*Math.PI - Math.PI/2;
+    result[n.id] = { x: cx+22*Math.cos(angle), y: cy+18*Math.sin(angle) };
+  });
+  // Servidores: raio médio-externo
+  groups.server.forEach((n,i,a)=>{
+    const angle = (i/a.length)*2*Math.PI - Math.PI/2;
+    result[n.id] = { x: cx+36*Math.cos(angle), y: cy+28*Math.sin(angle) };
+  });
+  // Devices: borda
+  groups.device.forEach((n,i,a)=>{
+    const angle = (i/a.length)*2*Math.PI - Math.PI/2;
+    result[n.id] = { x: Math.max(5,Math.min(95, cx+44*Math.cos(angle))),
+                     y: Math.max(8,Math.min(90, cy+36*Math.sin(angle))) };
+  });
+  return result;
+}
+
+const ICONS = { router:'🌐', switch:'⚡', server:'🖥️', device:'💻' };
+let positions = {};
+let lastNodes = [];
+
+function buildLinks(nodes) {
+  const svg = document.getElementById('svg-links');
+  svg.innerHTML = '';
+  const rect = document.getElementById('topology').getBoundingClientRect();
+  const W=rect.width, H=rect.height;
+
+  // Heurística: conecta routers→switches→servers→devices em ordem
+  const byType = t => nodes.filter(n=>n.type===t && n.status==='online');
+  const pairs = [];
+  byType('router').forEach(r => byType('switch').forEach(s => pairs.push([r.id,s.id,'#00e5ff'])));
+  byType('switch').forEach(s => [...byType('server'),...byType('device')].forEach(d => pairs.push([s.id,d.id,'#4a6070'])));
+
+  const defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
+  defs.innerHTML = `<filter id="glow"><feGaussianBlur stdDeviation="2" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+  svg.appendChild(defs);
+
+  pairs.forEach(([from,to,col]) => {
+    const fp=positions[from], tp=positions[to];
+    if(!fp||!tp) return;
+    const x1=fp.x/100*W, y1=fp.y/100*H, x2=tp.x/100*W, y2=tp.y/100*H;
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',x1);line.setAttribute('y1',y1);
+    line.setAttribute('x2',x2);line.setAttribute('y2',y2);
+    line.setAttribute('stroke',col);line.setAttribute('stroke-width','1.5');
+    line.setAttribute('stroke-opacity','0.4');
+    svg.appendChild(line);
+    // Partícula animada
+    const c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('r','3');c.setAttribute('fill',col);c.setAttribute('filter','url(#glow)');
+    const a = document.createElementNS('http://www.w3.org/2000/svg','animateMotion');
+    a.setAttribute('dur',(2+Math.random()*2)+'s');a.setAttribute('repeatCount','indefinite');
+    a.setAttribute('path',`M${x1},${y1} L${x2},${y2}`);
+    c.appendChild(a); svg.appendChild(c);
+  });
+}
+
+function buildNodes(nodes) {
+  document.querySelectorAll('.node').forEach(n=>n.remove());
+  const topo = document.getElementById('topology');
+  const tooltip = document.getElementById('tooltip');
+  nodes.forEach(n => {
+    const p = positions[n.id];
+    if (!p) return;
+    const el = document.createElement('div');
+    el.className = `node node-type-${n.status==='offline'?'offline':n.type}`;
+    el.style.left = p.x+'%'; el.style.top = p.y+'%';
+    const statusColor = n.status==='online'?'#39ff14':'#ff3d71';
+    const icon = ICONS[n.type]||'📦';
+    el.innerHTML = `
+      <div class="node-body">
+        <div class="node-pulse" style="color:${statusColor}"></div>
+        <span class="node-icon">${icon}</span>
+        <div class="node-status-dot" style="background:${statusColor};box-shadow:0 0 6px ${statusColor}"></div>
+      </div>
+      <div class="node-label">${n.label}</div>
+      <div class="node-sublabel">${n.ip}</div>
+    `;
+    el.addEventListener('mouseenter', e => {
+      tooltip.innerHTML = `
+        <div class="tt-name">${icon} ${n.label}</div>
+        <div class="tt-row"><span class="tt-key">IP</span><span class="tt-val" style="color:var(--accent)">${n.ip}</span></div>
+        <div class="tt-row"><span class="tt-key">Status</span><span class="tt-val" style="color:${statusColor}">${n.status.toUpperCase()}</span></div>
+        ${n.ping!=null?`<div class="tt-row"><span class="tt-key">Latência</span><span class="tt-val">${n.ping}ms</span></div>`:''}
+        ${n.cpu!=null?`<div class="tt-row"><span class="tt-key">CPU</span><span class="tt-val" style="color:var(--warn)">${Math.round(n.cpu)}%</span></div>`:''}
+        ${n.bw?`<div class="tt-row"><span class="tt-key">Tráfego</span><span class="tt-val">${n.bw.toFixed(3)} Gbps</span></div>`:''}
+      `;
+      tooltip.style.display='block';
+    });
+    el.addEventListener('mousemove', e => { tooltip.style.left=(e.clientX+14)+'px'; tooltip.style.top=(e.clientY-10)+'px'; });
+    el.addEventListener('mouseleave', ()=>{ tooltip.style.display='none'; });
+    topo.appendChild(el);
+  });
+}
+
+function buildDeviceList(nodes) {
+  const list = document.getElementById('device-list');
+  if (!nodes.length) { list.innerHTML='<div class="empty-state"><span class="big">📡</span>Nenhum host encontrado</div>'; return; }
+  const colorMap={router:'var(--node-router)',switch:'var(--node-switch)',server:'var(--node-server)',device:'var(--node-device)'};
+  list.innerHTML = nodes.map(n => {
+    const col = n.status==='offline'?'var(--node-offline)':(colorMap[n.type]||'var(--text-dim)');
+    const pingClass = n.status==='offline'?'ping-down':(n.ping>20?'ping-warn':'ping-ok');
+    const pingVal = n.status==='offline'?'—':(n.ping!=null?n.ping+'ms':'—');
+    const bwPct = Math.min(100,(n.bw||0)/1.5*100);
+    const bwCol = bwPct>70?'var(--accent2)':bwPct>40?'var(--warn)':'var(--accent3)';
+    return `<div class="device-item">
+      <div class="device-dot" style="background:${col};box-shadow:0 0 6px ${col}"></div>
+      <div class="device-info">
+        <div class="device-name">${n.label}</div>
+        <div class="device-ip">${n.ip}</div>
+        <div class="mini-chart"><div class="mini-bar" style="width:${bwPct}%;background:${bwCol}"></div></div>
+      </div>
+      <div class="device-ping ${pingClass}">${pingVal}</div>
+    </div>`;
+  }).join('');
+}
+
+const histTraffic = Array.from({length:20},()=>0);
+function buildSparkTraffic(val) {
+  histTraffic.push(val); histTraffic.shift();
+  const c = document.getElementById('spark-traffic');
+  const mx = Math.max(0.1,...histTraffic);
+  c.innerHTML = histTraffic.map(v=>`<div class="spark-bar" style="background:var(--accent);opacity:.7;height:${Math.max(3,v/mx*36)}px"></div>`).join('');
+}
+
+function buildAlerts(alerts) {
+  const list = document.getElementById('alerts-list');
+  if (!alerts.length) { list.innerHTML='<div style="padding:12px 16px;font-size:11px;color:var(--text-dim)">✅ Sem alertas ativos</div>'; return; }
+  list.innerHTML = alerts.map(a=>`<div class="alert-item">
+    <span class="alert-icon">${a.icon}</span>
+    <div><div class="alert-msg">${a.msg}</div><div class="alert-time">${a.time}</div></div>
+  </div>`).join('');
+}
+
+function applyData(data) {
+  const {nodes=[], metrics={}, alerts=[]} = data;
+  // Recalcula posições se novos hosts aparecerem
+  const knownIds = new Set(Object.keys(positions));
+  const newNodes = nodes.filter(n=>!knownIds.has(n.id));
+  if (newNodes.length || !Object.keys(positions).length) {
+    positions = autoLayout(nodes);
+  }
+  lastNodes = nodes;
+
+  // Header
+  document.getElementById('h-devices').textContent  = metrics.total ?? nodes.length;
+  document.getElementById('h-online').textContent   = metrics.online ?? nodes.filter(n=>n.status==='online').length;
+  document.getElementById('h-offline').textContent  = metrics.offline ?? nodes.filter(n=>n.status==='offline').length;
+  document.getElementById('h-traffic').textContent  = metrics.traffic_gbps?.toFixed(2) ?? '—';
+  document.getElementById('h-latency').textContent  = metrics.avg_latency ? metrics.avg_latency+'ms' : '—';
+
+  // Métricas
+  const cpu = metrics.avg_cpu ?? 0;
+  document.getElementById('m-traffic').innerHTML  = (metrics.traffic_gbps?.toFixed(3)??'—')+' <span class="mc-unit">Gbps</span>';
+  document.getElementById('m-cpu').innerHTML      = Math.round(cpu)+'<span class="mc-unit">%</span>';
+  document.getElementById('cpu-bar').style.width  = cpu+'%';
+  document.getElementById('cpu-bar').style.background = cpu>70?'var(--accent2)':cpu>50?'var(--warn)':'var(--accent3)';
+  document.getElementById('m-latency').innerHTML  = (metrics.avg_latency??'—')+' <span class="mc-unit">ms</span>';
+  document.getElementById('m-updated').textContent = data.updatedAt ? new Date(data.updatedAt).toLocaleTimeString('pt-BR') : '—';
+  buildSparkTraffic(metrics.traffic_gbps||0);
+
+  buildDeviceList(nodes);
+  buildNodes(nodes);
+  buildLinks(nodes);
+  buildAlerts(alerts);
+}
+
+// ─── SSE / Polling ───────────────────────────────────────────────
+let es;
+function connect() {
+  const liveBadge  = document.getElementById('live-badge');
+  const connStatus = document.getElementById('conn-status');
+
+  es = new EventSource('/api/stream');
+
+  es.onopen = () => {
+    liveBadge.style.display  = 'flex';
+    connStatus.style.display = 'none';
+  };
+
+  es.onmessage = e => {
+    try { applyData(JSON.parse(e.data)); } catch(err) { console.error(err); }
+  };
+
+  es.onerror = () => {
+    liveBadge.style.display  = 'none';
+    connStatus.style.display = 'flex';
+    es.close();
+    setTimeout(connect, 5000); // Tenta reconectar
+  };
+}
+
+// Clock
+setInterval(() => {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('pt-BR');
+}, 1000);
+
+// Rebuild ao redimensionar
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if(lastNodes.length){ buildNodes(lastNodes); buildLinks(lastNodes); } }, 200);
+});
+
+connect();
+</script>
+</body>
+</html>

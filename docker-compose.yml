@@ -1,0 +1,31 @@
+services:
+
+  # ── Backend API — conecta ao seu Zabbix existente ─────────────
+  netpulse-api:
+    build: ./api
+    container_name: netpulse-api
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "3000:3000"
+    networks:
+      - netpulse-net
+
+  # ── Frontend NetPulse ─────────────────────────────────────────
+  netpulse-ui:
+    image: nginx:alpine
+    container_name: netpulse-ui
+    restart: unless-stopped
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "80:80"
+    depends_on:
+      - netpulse-api
+    networks:
+      - netpulse-net
+
+networks:
+  netpulse-net:
+    driver: bridge
